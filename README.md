@@ -30,6 +30,8 @@ impl Request for GetUser {
 let response = GitHub.send(&GetUser("taylor".into())).await?;
 ```
 
+Sending needs an application context, so call it from a handler, job, or `#[laravel::test]`.
+
 Register the application's HTTP client once, in `with_services`:
 
 ```rust
@@ -38,26 +40,35 @@ Application::configure().with_services(|app| {
 })
 ```
 
-## Coverage
+## Status
 
-| Saloon feature | Module |
-| --- | --- |
-| Connector, request, response, DTO requests, solo requests | `connector`, `request`, `response`, `request::SoloRequest` |
-| JSON, form, multipart, text, XML, stream bodies | `body`, `xml` |
-| Token, basic, header, query, multi authenticators | `auth` |
-| OAuth2: authorization code, client credentials (form and basic), refresh | `oauth2` |
-| Config, retries, delay, timeouts, accept JSON, API version, throw on errors | `config`, `connector` |
-| Request and response middleware | `middleware` |
-| Pools with bounded concurrency | `pool` |
-| Pagination plugin: paged, limit/offset, cursor, custom rules, infinite loop guard, concurrent | `pagination` |
-| Caching plugin | `cache` |
-| Rate-limit plugin | `rate_limit` |
-| XML wrangler | `xml` |
-| Lawman architecture checks | `lawman` |
-| MockClient, MockResponse, sequences, fixtures, recording | `mock` |
+This is an early release (0.x). Each area below is marked by how far it matches Saloon and how
+well it is tested.
 
-Not included: Saloon's auto SDK generator (a code generator, not a runtime library), digest and
-certificate authenticators, and the PHP-specific Laravel plugin.
+| Area | Module | Status |
+| --- | --- | --- |
+| Connectors, requests, responses, DTO requests, solo requests | `connector`, `request`, `response` | Implemented, tested |
+| JSON, form, multipart, text, raw, file-stream bodies | `body` | Implemented, tested |
+| Token, basic, header, query, multi authenticators | `auth` | Implemented, tested |
+| OAuth2: authorization code, client credentials (form and basic), refresh | `oauth2` | Implemented. Refresh-on-expiry is tested, but the authorization code and client credentials flows are tested only against mocks, not a live server |
+| Config: retries, delay, timeouts, accept JSON, API version, throw on errors | `config`, `connector` | Implemented, tested |
+| Request and response middleware | `middleware` | Implemented. Only the response hook used by recording is tested directly |
+| Pools with bounded concurrency | `pool` | Implemented, lightly tested. Saloon's async promise API has no direct equivalent |
+| Pagination: paged, limit/offset, cursor, custom rules, loop guard, concurrent fetch | `pagination` | Implemented, tested. `Paginator` is not a Rust `Iterator`; pages are fetched with `next_page()` |
+| Caching: in-memory `ArrayCache` and `LaravelCache` | `cache` | `ArrayCache` tested. `LaravelCache` is not covered by tests |
+| Rate limiting: sliding-window buckets | `rate_limit` | Implemented, tested. Saloon's rate-limit plugin has more features (response-header driven limits) that are not ported |
+| XML: encode and decode to JSON-shaped values | `xml` | Implemented, tested. Saloon's XML wrangler query API (XPath-style) is not ported |
+| Lawman architecture checks | `lawman` | Partial. Four checks (HTTPS base URL, base URL equality, required header, authenticator presence) plus method, endpoint and body checks on requests. Not the full Lawman expectation set |
+| Mocking: `MockClient`, `MockResponse`, sequences, fixtures, recording | `mock` | Implemented, tested. Built on `client::fake()` |
+
+Not ported:
+
+- Saloon's auto SDK generator (a code generator, not a runtime library).
+- Digest and certificate authenticators.
+- The PHP-specific Laravel plugin and Laravel-only helpers.
+
+The test suite is a port of the main behaviours from Saloon's `tests/Feature` directory. It is not a
+one-to-one port of every Saloon test.
 
 ## Testing
 
@@ -72,8 +83,9 @@ async fn lists_songs(_app: Application) {
 }
 ```
 
-Mock patterns match from their start to the end of the URL. A pattern without a trailing `*`
-matches as a prefix, so `api.example.com/songs` also matches `...songs?page=2`.
+Mock patterns are matched against the full request URL, and `*` is a wildcard. `MockClient` adds a
+trailing `*` to patterns that lack one, so `api.example.com/songs` also matches
+`api.example.com/songs?page=2`. The framework's own `client::fake().with(..)` does not do this.
 
 ## License
 
